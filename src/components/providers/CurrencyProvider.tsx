@@ -4,9 +4,8 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
-  useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import {
@@ -29,21 +28,36 @@ type CurrencyContextValue = {
 
 const CurrencyContext = createContext<CurrencyContextValue | null>(null);
 
-export function CurrencyProvider({ children }: { children: ReactNode }) {
-  const [currency, setCurrencyState] = useState<Currency>("GBP");
-  const [ready, setReady] = useState(false);
+const currencyListeners = new Set<() => void>();
 
-  useEffect(() => {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored === "GBP" || stored === "USD") {
-      setCurrencyState(stored);
-    }
-    setReady(true);
-  }, []);
+function subscribeToCurrency(listener: () => void) {
+  currencyListeners.add(listener);
+  return () => currencyListeners.delete(listener);
+}
+
+function readStoredCurrency(): Currency {
+  const stored = window.localStorage.getItem(STORAGE_KEY);
+  return stored === "USD" ? "USD" : "GBP";
+}
+
+function serverCurrency(): Currency {
+  return "GBP";
+}
+
+function writeStoredCurrency(next: Currency) {
+  window.localStorage.setItem(STORAGE_KEY, next);
+  currencyListeners.forEach((listener) => listener());
+}
+
+export function CurrencyProvider({ children }: { children: ReactNode }) {
+  const currency = useSyncExternalStore(
+    subscribeToCurrency,
+    readStoredCurrency,
+    serverCurrency,
+  );
 
   const setCurrency = useCallback((next: Currency) => {
-    setCurrencyState(next);
-    window.localStorage.setItem(STORAGE_KEY, next);
+    writeStoredCurrency(next);
   }, []);
 
   const toggleCurrency = useCallback(() => {
@@ -61,13 +75,6 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     }),
     [currency, setCurrency, toggleCurrency],
   );
-
-  // Avoid hydration mismatch flashing wrong currency
-  if (!ready) {
-    return (
-      <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>
-    );
-  }
 
   return (
     <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>

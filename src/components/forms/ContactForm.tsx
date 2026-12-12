@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { motion, AnimatePresence } from "framer-motion";
@@ -43,13 +43,17 @@ export default function ContactForm() {
 
       setStatus("success");
       reset();
-      statusRef.current?.focus();
     } catch (err) {
       setStatus("error");
       setErrorMessage(err instanceof Error ? err.message : "Something went wrong");
-      statusRef.current?.focus();
     }
   };
+
+  useEffect(() => {
+    if (status === "success" || status === "error") {
+      statusRef.current?.focus();
+    }
+  }, [status]);
 
   return (
     <form
